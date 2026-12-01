@@ -11,7 +11,7 @@ import {
   normalizeInt,
   type AppState,
 } from './model';
-import { renderBoard } from './board';
+import { renderBoard, updateBoard } from './board';
 
 const root = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -38,7 +38,8 @@ root.innerHTML = `
   <main class="layout">
     <section class="board-card">
       <div class="board-hint">
-        按住布片拖动可框选矩形（再拖一次即重选）；点击缝份线可在右侧登记压线朝向与层数。
+        按住布片拖动可框选矩形（再拖一次即重选，拖过缝线也连续选；松手保留最后的框，系统取消则回到拖前的框）；
+        点击缝份线可在右侧登记压线朝向与层数。
         角标为该布角最终层数，<b>绿</b>＝达标，<b>红</b>＝超上限。
       </div>
       <div id="board-wrap" class="board-wrap"></div>
@@ -90,9 +91,18 @@ function recompute(): void {
 
 const boardCallbacks = {
   onFrameDrag: (r0: number, c0: number, r1: number, c1: number) => {
+    // 拖动中只换框、重算并就地刷新高亮/角标/箭头，不重建棋盘
+    // （重建会拔掉正在拖的指针捕获，框选就断在半路）
     state.frame = { r0, c0, r1, c1 };
     recompute();
-    renderBoard(boardWrap, state, result, boardCallbacks);
+    updateBoard(boardWrap, state, result);
+    renderResult();
+  },
+  onFrameDragCancel: () => {
+    // 系统取消且拖前没有框：清空框选，按当前实况重算，途中更正的登记照留
+    state.frame = null;
+    recompute();
+    updateBoard(boardWrap, state, result);
     renderResult();
   },
   onSeamClick: (id: number) => {
@@ -171,7 +181,8 @@ function renderBasePanel(): void {
         state.baseLayers[idx] = normalizeInt(input.value, state.baseLayers[idx]);
         input.value = String(state.baseLayers[idx]);
         recompute();
-        renderBoard(boardWrap, state, result, boardCallbacks);
+        // 就地刷新：拖动中改数值也不拆掉正在进行的框选
+        updateBoard(boardWrap, state, result);
         renderResult();
       });
       wrap.appendChild(input);
@@ -229,14 +240,15 @@ limitInput.addEventListener('change', () => {
   state.normalLimit = Math.max(0, normalizeInt(limitInput.value, DEFAULT_LIMIT));
   limitInput.value = String(state.normalLimit);
   recompute();
-  renderBoard(boardWrap, state, result, boardCallbacks);
+  // 就地刷新：拖动途中改上限，框选与指针捕获都还在
+  updateBoard(boardWrap, state, result);
   renderResult();
 });
 
 document.querySelector<HTMLButtonElement>('#clear-frame-btn')!.addEventListener('click', () => {
   state.frame = null;
   recompute();
-  renderBoard(boardWrap, state, result, boardCallbacks);
+  updateBoard(boardWrap, state, result);
   renderResult();
 });
 
@@ -259,7 +271,7 @@ document.querySelector<HTMLInputElement>('#seam-allowance')!.addEventListener('c
   state.seamAllowances[selectedSeamId] = v;
   input.value = String(v);
   recompute();
-  renderBoard(boardWrap, state, result, boardCallbacks);
+  updateBoard(boardWrap, state, result);
   renderResult();
 });
 
@@ -269,8 +281,8 @@ document.querySelectorAll<HTMLInputElement>('input[name="seam-fixed"]').forEach(
     const value = radio.value;
     state.seamFixed[selectedSeamId] = value === 'a' || value === 'b' ? value : null;
     recompute();
-    // 登记变化后保留框选，按实况更新结果
-    renderBoard(boardWrap, state, result, boardCallbacks);
+    // 登记变化后保留框选，按实况更新结果（拖动途中也不打断框选）
+    updateBoard(boardWrap, state, result);
     renderResult();
   });
 });

@@ -181,6 +181,13 @@ button.small {
   z-index: 3;
 }
 
+.badge-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
 .corner-badge {
   position: absolute;
   width: 24px;
